@@ -34,3 +34,18 @@ Line 2
 Line 3
  (Error)`, os.SubStatuses[0].Conditions)
 }
+
+// Issue #2: a successfully completed pod must not be reported as Error.
+func TestPodAnalyzerSucceeded(t *testing.T) {
+	e, _, objs := test.TestEvaluator("pods.yaml")
+	os := e.Eval(t.Context(), objs[5])
+	assert.Equal(t, "p6", os.Object.Name)
+	assert.False(t, os.Status().Progressing)
+	assert.Equal(t, status.Ok, os.Status().Result)
+	for _, c := range os.Conditions {
+		assert.LessOrEqual(t, c.Status().Result, status.Ok, "condition %v", c.Type)
+	}
+	if assert.Len(t, os.SubStatuses, 1) {
+		assert.Equal(t, status.Ok, os.SubStatuses[0].Status().Result)
+	}
+}
