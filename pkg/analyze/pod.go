@@ -18,6 +18,10 @@ var (
 	progressingTimeout = 3 * time.Minute
 )
 
+// podCompletedReason is the condition reason set by the kubelet on pods
+// whose containers have all terminated successfully.
+const podCompletedReason = "PodCompleted"
+
 type PodAnalyzer struct {
 	e *eval.Evaluator
 }
@@ -36,6 +40,15 @@ func (a PodAnalyzer) Analyze(ctx context.Context, obj *status.Object) status.Obj
 	err = FromUnstructured(obj.Unstructured.Object, &pod)
 	if err != nil {
 		return status.UnknownStatusWithError(obj, err)
+	}
+	if pod.Status.Phase == corev1.PodSucceeded {
+		// A completed pod reports Ready/ContainersReady=False with reason
+		// PodCompleted. That is expected, not an error.
+		for i, cond := range conditions {
+			if cond.Condition != nil && cond.Reason == podCompletedReason {
+				conditions[i] = ConditionStatusOk(cond.Condition)
+			}
+		}
 	}
 	conditions = append(conditions, podSyntheticConditions(&pod)...)
 
@@ -113,8 +126,14 @@ func (a PodAnalyzer) analyzeContainer(ctx context.Context, obj *status.Object, c
 	}
 
 	if cs.State.Terminated != nil {
-		reason := cs.State.Terminated.Reason
-		cond = SyntheticConditionError("Terminated", reason, "")
+		terminated := cs.State.Terminated
+		if terminated.ExitCode == 0 {
+			cond = SyntheticConditionOk("Terminated", "")
+			cond.Reason = terminated.Reason
+		} else {
+			cond = SyntheticConditionError("Terminated", terminated.Reason, "")
+		}
+		cond.LastTransitionTime = terminated.FinishedAt
 	}
 
 	if (cond == status.ConditionStatus{}) {
