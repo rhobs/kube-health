@@ -265,7 +265,7 @@ func SyntheticCondition(condType string, statusVal bool, reason, message string,
 		Status:             mStatus,
 		Reason:             reason,
 		Message:            message,
-		LastTransitionTime: metav1.Time{lastTransitionTime},
+		LastTransitionTime: metav1.Time{Time: lastTransitionTime},
 	}
 }
 
